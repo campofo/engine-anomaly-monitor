@@ -1,0 +1,5 @@
+# Backend (Phase 2) dependencies — runs on a PC/server, not the ESP32.
+numpy>=1.24
+scipy>=1.10
+pandas>=2.0
+paho-mqtt>=1.6

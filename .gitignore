@@ -1,0 +1,16 @@
+# Secrets / device-specific config
+firmware/config.py
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# OS
+.DS_Store
+
+# Generated output
+sim/out/
+backend/out/
