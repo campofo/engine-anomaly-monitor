@@ -11,6 +11,27 @@ venv/
 # OS
 .DS_Store
 
+# LaTeX build artifacts
+*.aux
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.toc
+*.bbl
+*.blg
+*.synctex.gz
+
 # Generated output
 sim/out/
 backend/out/
+
+# Not for the repo (kept local only)
+budget.md
+budget.xlsx
+
+# Word lock/temp files
+~$*
+
+# Generated ML artifacts (model, dataset, results)
+ml/out/

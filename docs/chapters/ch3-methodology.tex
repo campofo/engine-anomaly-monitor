@@ -1,0 +1,132 @@
+\chapter{Methodology}
+
+\section{Introduction}
+
+This chapter describes how the monitoring system is designed and built. The work follows a design-and-development approach: a prototype is engineered from requirements, exercised under controlled conditions, and evaluated against defined metrics. The chapter presents the overall architecture, the hardware, the edge firmware and data-acquisition pipeline, the data-collection protocol, the preprocessing and feature-extraction stage, the machine-learning strategy, the dashboard and alerting layer, and finally the evaluation plan.
+
+\section{Research Design}
+
+The project is experimental and constructive. Rather than test a hypothesis on an existing dataset, it constructs a working artefact and studies its behaviour. Normal-operation data is collected first to establish a baseline of healthy engine behaviour. Controlled abnormal conditions are then introduced, and the system's response is measured. This design suits an unsupervised anomaly-detection problem, where the model learns what normal looks like and the evaluation asks how well it separates normal from abnormal.
+
+\section{System Architecture}
+
+The system is organised as a pipeline from sensing to alerting, shown in Figure~\ref{fig:architecture}. Two sensors on the engine feed an ESP32 edge device, which samples them and publishes the readings over Wi-Fi. A backend consumes the stream, filters it, and extracts features. An unsupervised model scores each window for abnormality, and a dashboard presents live readings, anomaly scores, and alerts.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  node distance=8mm and 10mm,
+  box/.style={rectangle, draw, rounded corners, align=center,
+              minimum height=13mm, text width=26mm, font=\small},
+  arr/.style={-{Stealth[length=2.4mm]}, thick}
+]
+\node[box] (sensors) {Sensors\\MPU6050,\\DS18B20};
+\node[box, right=of sensors] (edge) {Edge Device\\ESP32\\(MicroPython)};
+\node[box, right=of edge] (backend) {Backend\\Filtering, FFT,\\Feature extraction};
+\node[box, below=of backend] (ml) {Anomaly Detection\\Isolation Forest /\\Autoencoder};
+\node[box, left=of ml] (dash) {Dashboard \& Alerts\\(Streamlit)};
+
+\draw[arr] (sensors) -- (edge);
+\draw[arr] (edge) -- node[above, font=\scriptsize] {Wi-Fi / MQTT} (backend);
+\draw[arr] (backend) -- (ml);
+\draw[arr] (ml) -- (dash);
+\end{tikzpicture}
+\caption{Proposed IoT-based engine-monitoring architecture.}
+\label{fig:architecture}
+\end{figure}
+
+\section{Hardware Design}
+
+The edge device is an ESP32 development board, chosen for its low cost, integrated Wi-Fi, and support for the MicroPython runtime. Vibration is measured with an MPU6050 micro-electro-mechanical (MEMS) accelerometer, mounted securely on or near the engine block and read over the I\textsuperscript{2}C bus. The accelerometer is configured for a full-scale range of $\pm 4\,g$, which comfortably covers idle and low-speed engine vibration while preserving resolution. Temperature is measured with a DS18B20 digital sensor attached to a suitable surface in the engine area and read over the one-wire bus, with a pull-up resistor on the data line.
+
+Sensors are mounted externally and non-invasively. The prototype does not connect to, or modify, the ECU, fuel system, ignition system, or any safety-critical control component. Power is supplied over USB or a portable battery, and the electronics are housed in a protective enclosure to withstand heat and dust in the engine bay.
+
+\section{Firmware and Data Acquisition}
+
+The ESP32 firmware is written in MicroPython. On start-up it connects to Wi-Fi, synchronises its clock, and opens a Message Queuing Telemetry Transport (MQTT) session to the backend broker. The main loop samples the accelerometer at a fixed rate, defaulting to 50~Hz, and assembles the readings into fixed-length windows of 128 samples per axis. Because temperature changes slowly, the DS18B20 is read once per window; its conversion is started at the beginning of the window and read at the end, so the slow measurement overlaps the vibration sampling rather than stalling it.
+
+Each window is published as a single JSON message on the topic \texttt{engine/<device\_id>/telemetry}. Batching a whole window into one message keeps transmission efficient and gives the backend the contiguous block of samples it needs for spectral analysis. A retained status topic and a Last-Will message let the broker mark the device offline if it disconnects. The message schema is shown in Listing~\ref{lst:payload}.
+
+\begin{lstlisting}[caption={Telemetry payload published per window.}, label={lst:payload}, basicstyle=\footnotesize\ttfamily, frame=single, breaklines=true]
+{
+  "device_id": "esp32-engine-01",
+  "ts_ms": 1730000000000,
+  "sample_rate_hz": 50,
+  "n": 128,
+  "accel": { "x": [...], "y": [...], "z": [...] },
+  "temperature_c": 78.5,
+  "engine_state": "idle",
+  "test_condition": "normal"
+}
+\end{lstlisting}
+
+\section{Data-Collection Protocol}
+
+Data is gathered from a controlled petrol-engine setup. Normal-operation data is recorded first, across idle and selected engine-speed ranges, to build a baseline of healthy behaviour. Simulated abnormal conditions are then introduced in ways that change vibration or temperature without damaging the engine or creating unsafe conditions. Every window carries an \texttt{engine\_state} label (for example idle or rev) and a free-form \texttt{test\_condition} label, so that records can be grouped by context during analysis and evaluation.
+
+\section{Preprocessing and Feature Extraction}
+
+The backend subscribes to the telemetry topic and processes each window in turn using the NumPy, SciPy, and Pandas libraries. Preprocessing begins with a Butterworth band-pass filter applied to each vibration axis, which removes the DC/gravity component and high-frequency noise while retaining the band of interest. From the filtered signal the system extracts both time-domain and frequency-domain features, summarised in Table~\ref{tab:features}.
+
+\begin{table}[h]
+\centering
+\caption{Features extracted from each vibration axis per window.}
+\label{tab:features}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Domain} & \textbf{Feature} & \textbf{Indicates} \\
+\midrule
+Time & Mean, standard deviation & Signal level and spread \\
+Time & Root mean square (RMS) & Overall vibration energy \\
+Time & Peak-to-peak amplitude & Extremes / impacts \\
+Time & Skewness, kurtosis & Asymmetry / impulsiveness \\
+Frequency & Dominant frequency & Location of main tone \\
+Frequency & Spectral energy & Total spectral power \\
+Frequency & Band energies & Distribution across bands \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The frequency-domain features are computed with the Fast Fourier Transform (FFT). With three axes, this yields a compact feature vector per window, together with the temperature reading and the context labels. One design consideration follows from the sampling rate. At 50~Hz the Nyquist limit is 25~Hz, whereas a four-cylinder engine's firing frequency at idle can exceed this, so the true firing tone may not be resolved at the initial rate. The sampling rate is therefore treated as a tunable parameter to be raised during testing if higher spectral resolution is required, while amplitude- and energy-based features remain informative at the lower rate.
+
+\section{Machine-Learning Strategy}
+
+Because labelled faulty-engine data is difficult and unsafe to collect, the system uses unsupervised anomaly detection trained on normal-operation data. The Isolation Forest is the primary model: it isolates unusual feature patterns without labelled fault classes and returns an anomaly score for each window \cite{liu}. An autoencoder is retained as an alternative, where a high reconstruction error indicates that a new pattern differs from learned normal behaviour \cite{malhotra}. During live monitoring the model scores each incoming window, and a score above a chosen threshold flags the window as abnormal and triggers an alert. The threshold is calibrated on the baseline data to balance sensitivity against false alarms.
+
+\section{Dashboard and Alerting}
+
+A dashboard built with Streamlit subscribes to the same telemetry and presents live temperature, vibration summaries, historical trends, anomaly scores, and an alert history. When the anomaly score crosses the threshold, the system raises an alert through the dashboard, and optionally by email or a messaging channel, depending on implementation feasibility. The interface is intended to be simple enough for a non-specialist owner or driver to read at a glance.
+
+\section{Evaluation Plan}
+
+The prototype is evaluated under controlled tests using the measures below.
+
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+    \item \textbf{Detection performance:} the model's ability to distinguish normal from abnormal windows.
+    \item \textbf{False-alarm rate:} the proportion of normal windows incorrectly flagged as anomalous.
+    \item \textbf{Alert latency:} the time between anomaly onset and user notification.
+    \item \textbf{System reliability:} the stability of sensor reading, data transmission, and dashboard display.
+    \item \textbf{Cost and practicality:} the prototype's suitability for low-cost use by individual owners and small fleets.
+\end{itemize}
+
+\section{Tools and Technologies}
+
+Table~\ref{tab:tools} lists the main tools used across the system.
+
+\begin{table}[h]
+\centering
+\caption{Tools and technologies.}
+\label{tab:tools}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Category} & \textbf{Tools / Components} \\
+\midrule
+Hardware & ESP32, MPU6050 accelerometer, DS18B20 temperature sensor \\
+Firmware & MicroPython on the ESP32 \\
+Communication & Wi-Fi, MQTT \\
+Signal processing & NumPy, SciPy, Pandas; Butterworth filter, FFT \\
+Machine learning & scikit-learn (Isolation Forest); autoencoder if required \\
+Visualisation & Streamlit dashboard \\
+\bottomrule
+\end{tabular}
+\end{table}

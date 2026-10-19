@@ -1,0 +1,85 @@
+\documentclass[12pt]{report}
+
+% ---------- Packages ----------
+\usepackage[letterpaper,left=1.5in,right=1in,top=1in,bottom=1in]{geometry}
+\usepackage{mathptmx}          % Times New Roman
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{setspace}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{cite}              % groups/sorts numeric citations, e.g. [4]-[6]
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{hyperref}
+\hypersetup{hidelinks}
+
+\onehalfspacing
+\setlength{\parskip}{6pt}
+\setlength{\parindent}{0pt}
+\renewcommand{\bibname}{References}
+
+% Chapter heading: "CHAPTER 1" style
+\titleformat{\chapter}[display]
+  {\normalfont\Large\bfseries\centering}
+  {\MakeUppercase{\chaptertitlename}\ \thechapter}{12pt}{\Large\MakeUppercase}
+\titlespacing*{\chapter}{0pt}{0pt}{24pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0pt}
+
+\begin{document}
+
+% ================= Title Page =================
+\begin{titlepage}
+\centering
+\vspace*{0.5in}
+{\large Ghana Communication Technology University}\\[2pt]
+{\large School of Graduate Studies and Research}\\[0.8in]
+{\Large\bfseries Design and Development of an IoT-Based Intelligent Monitoring System for Early Anomaly Detection in Petrol Car Engines}\\[0.8in]
+{\large Submitted by:}\\[6pt]
+{\large Augustus Ofosu Amoa}\\[2pt]
+{\large 2526500058}\\[1.0in]
+{\large \today}
+\vfill
+\end{titlepage}
+
+% ================= Front Matter =================
+\pagenumbering{roman}
+\setcounter{page}{2}
+\tableofcontents
+\clearpage
+
+% ================= Body =================
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\input{chapters/ch1-introduction}
+\input{chapters/ch2-literature-review}
+
+% ================= References =================
+\begin{thebibliography}{99}
+\bibitem{okyere} M.~Okyere, ``Ghana imports 100,000 cars annually, 90 percent of them used cars,'' \emph{Zawya}, 2023.
+\bibitem{seniwoliba} A.~J.~Seniwoliba and A.~M.~Awuni, ``Assessment of vehicle maintenance culture and its cost-effectiveness: The case of the University for Development Studies,'' \emph{European Scientific Journal}, vol.~19, no.~2, art.~18, 2023.
+\bibitem{dunkerley} C.~E.~Dunkerley, \emph{Improved Vehicle Maintenance Relationships: Country Report -- Ghana}. London, U.K.: Department for International Development, 2003.
+\bibitem{iso15031} \emph{Road Vehicles -- Communication Between Vehicle and External Equipment for Emissions-Related Diagnostics -- Part 3: Diagnostic Connector and Related Electrical Circuits: Specification and Use}, ISO Standard 15031-3:2023, 2023.
+\bibitem{saeJ1979} \emph{E/E Diagnostic Test Modes}, SAE Standard J1979, 2012.
+\bibitem{saeJ2012} \emph{Diagnostic Trouble Code Definitions}, SAE Standard J2012, 2007.
+\bibitem{math} H.~Math and R.~Lienhart, ``Transforming vehicle diagnostics: A multimodal approach to error patterns prediction,'' arXiv preprint arXiv:2602.01109, 2026.
+\bibitem{gao} Z.~Gao, C.~Cecati, and S.~X.~Ding, ``A survey of fault diagnosis and fault-tolerant techniques -- Part I: Fault diagnosis with model-based and signal-based approaches,'' \emph{IEEE Trans. Ind. Electron.}, vol.~62, no.~6, pp.~3757--3767, 2015.
+\bibitem{kanawaday} A.~Kanawaday and A.~Sane, ``Machine learning for predictive maintenance of industrial machines using IoT sensor data,'' in \emph{Proc. 2017 Int. Conf. Computing, Communication, Control and Automation (ICCUBEA)}, 2017.
+\bibitem{malhotra} P.~Malhotra, A.~Ramakrishnan, G.~Anand, L.~Vig, P.~Agarwal, and G.~Shroff, ``LSTM-based encoder-decoder for multi-sensor anomaly detection,'' arXiv preprint arXiv:1607.00148, 2016.
+\bibitem{shah} R.~Shah, V.~Mittal, and M.~Lotwin, ``Recent advances in vibration analysis for predictive maintenance of modern automotive powertrains,'' \emph{Vibration}, vol.~8, no.~4, art.~68, 2025.
+\bibitem{albarbar} A.~Albarbar, S.~Mekid, A.~Starr, and R.~Pietruszkiewicz, ``Suitability of MEMS accelerometers for condition monitoring: An experimental study,'' \emph{Sensors}, vol.~8, no.~2, pp.~784--799, 2008.
+\bibitem{randall} R.~B.~Randall and J.~Antoni, ``Rolling element bearing diagnostics -- A tutorial,'' \emph{Mechanical Systems and Signal Processing}, vol.~25, no.~2, pp.~485--520, 2011.
+\bibitem{lei} Y.~Lei, B.~Yang, X.~Jiang, F.~Jia, N.~Li, and A.~K.~Nandi, ``Applications of machine learning to machine fault diagnosis: A review and roadmap,'' \emph{Mechanical Systems and Signal Processing}, vol.~138, art.~106587, 2020.
+\bibitem{soni} D.~Soni and A.~Makwana, ``A survey on MQTT: A protocol of Internet of Things (IoT),'' in \emph{Proc. Int. Conf. Telecommunication, Power Analysis and Computing Techniques (ICTPACT)}, 2017.
+\bibitem{carvalho} T.~P.~Carvalho, F.~A.~A.~M.~N.~Soares, R.~Vita, R.~P.~Francisco, J.~P.~Basto, and S.~G.~S.~Alcal\'a, ``A systematic literature review of machine learning methods applied to predictive maintenance,'' \emph{Computers \& Industrial Engineering}, vol.~137, art.~106024, 2019.
+\bibitem{theissler} A.~Theissler, J.~P\'erez-Vel\'azquez, M.~Kettelgerdes, and G.~Elger, ``Predictive maintenance enabled by machine learning: Use cases and challenges in the automotive industry,'' \emph{Reliability Engineering \& System Safety}, vol.~215, art.~107864, 2021.
+\bibitem{liu} F.~T.~Liu, K.~M.~Ting, and Z.-H.~Zhou, ``Isolation forest,'' in \emph{Proc. 8th IEEE Int. Conf. Data Mining (ICDM)}, 2008, pp.~413--422.
+\bibitem{chalapathy} R.~Chalapathy and S.~Chawla, ``Deep learning for anomaly detection: A survey,'' arXiv preprint arXiv:1901.03407, 2019.
+\end{thebibliography}
+
+\end{document}

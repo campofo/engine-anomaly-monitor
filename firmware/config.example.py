@@ -34,4 +34,4 @@ TEST_CONDITION = "normal"    # free-form label for the current test run
 I2C_SDA_PIN = 21             # MPU6050 SDA
 I2C_SCL_PIN = 22             # MPU6050 SCL
 I2C_FREQ = 400_000
-DS18B20_PIN = 4              # DS18B20 data (OneWire)
+DS18B20_PIN = 15             # DS18B20 data (OneWire), wired to D15 / GPIO15

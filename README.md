@@ -12,9 +12,9 @@ unsupervised anomaly detection, and raises alerts on a dashboard.
 | --- | --- | --- |
 | 1 | **ESP32 edge firmware (MicroPython)** | ✅ implemented (`firmware/`) |
 | 1 | Desktop simulator (no hardware needed) | ✅ implemented (`sim/`) |
-| 2 | Signal processing / feature extraction | ⬜ stub (`backend/`) |
-| 3 | Anomaly detection (Isolation Forest / autoencoder) | ⬜ stub (`ml/`) |
-| 4 | Dashboard & alerts (Streamlit) | ⬜ stub (`dashboard/`) |
+| 2 | Signal processing / feature extraction | ✅ implemented (`backend/`) |
+| 3 | Anomaly detection (Isolation Forest) | ✅ implemented (`ml/`) |
+| 4 | Dashboard & alerts (Streamlit) | ✅ implemented (`dashboard/`) |
 
 ## Repo layout
 

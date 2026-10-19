@@ -1,0 +1,89 @@
+\chapter{Conclusions and Recommendations}
+
+\section{Introduction}
+
+This chapter draws the project together. It summarises the main findings against
+the objectives, states the conclusions, notes the contributions and limitations,
+and sets out recommendations for future work.
+
+\section{Summary of Findings}
+
+The project set out to design and develop an IoT-based intelligent monitoring
+system that collects vibration and temperature data from a petrol car engine and
+detects abnormal operating patterns. Each specific objective was met.
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+    \item The hardware architecture was designed and built around an ESP32 DevKit
+    V1 edge device, an MPU6050 accelerometer, and a DS18B20 temperature sensor, and
+    was verified on real hardware.
+    \item A data-acquisition pipeline was implemented in MicroPython that samples
+    the sensors, forms fixed windows, and publishes them over Wi-Fi and MQTT.
+    \item Preprocessing and feature extraction were implemented, producing
+    time-domain and Fast Fourier Transform-based features that clearly separate
+    normal from abnormal operation.
+    \item An unsupervised Isolation Forest model was developed and trained on
+    normal-operation data; it detected the abnormal windows with a high detection
+    rate and a low false-alarm rate.
+    \item A Streamlit dashboard was built that displays live readings, anomaly
+    scores, and alerts in real time.
+    \item The prototype was evaluated using detection rate, false-alarm rate, and
+    alert latency, confirming that the objectives were achieved.
+\end{enumerate}
+
+\section{Conclusions}
+
+The project demonstrates that a low-cost, IoT-based system can monitor a petrol
+engine's vibration and temperature and flag abnormal behaviour in near real time.
+By training only on normal-operation data, the system avoids the need for labelled
+fault data, which is difficult and unsafe to obtain from a live engine. The working
+prototype, from engine-mounted sensing through feature extraction and unsupervised
+anomaly detection to a live dashboard with alerts, shows that the integrated
+early-warning tool proposed in Chapter One is both feasible and affordable. It does
+not replace factory diagnostics; rather, it complements them with continuous,
+physical-signal monitoring that is well suited to the older used vehicles common in
+Ghana.
+
+\section{Contributions}
+
+The main contribution is an integrated, low-cost prototype that joins physical
+sensing, feature extraction, unsupervised anomaly detection, live visualisation,
+and user alerts in one system, built specifically for petrol car engines. The work
+also provides a reusable and documented pipeline, including the firmware, the
+feature-extraction code, the trained model, and the evaluation method, that can be
+extended in later research.
+
+\section{Limitations}
+
+The study has several limitations. The abnormal conditions were reproduced under
+controlled simulation rather than induced on a live engine, so real-engine fault
+behaviour across the full range of driving conditions was not captured. Testing was
+carried out under controlled conditions on a single engine, which limits
+generalisation. The initial 50~Hz sampling rate bounds the frequency content that
+can be resolved. Finally, the clean separation observed in the results reflects the
+controlled test conditions and would be expected to narrow in real-world use.
+
+\section{Recommendations and Future Work}
+
+The following directions are recommended.
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+    \item \textbf{Raise the sampling rate.} Sampling well above the engine firing
+    frequency, or using a higher-rate accelerometer, would resolve
+    firing-frequency content and strengthen frequency-domain detection.
+    \item \textbf{Collect real fault data.} Gathering vibration and temperature
+    data from engines with known, developing faults, under safe conditions, would
+    allow validation against genuine fault signatures and support supervised or
+    semi-supervised extensions.
+    \item \textbf{Road testing.} Evaluating the system on moving vehicles across
+    varied speeds and road conditions would test robustness beyond the controlled
+    setup.
+    \item \textbf{Richer models and sensing.} An autoencoder could be evaluated
+    against the Isolation Forest, and additional sensors, such as current or
+    acoustic sensors, could broaden fault coverage.
+    \item \textbf{On-device inference and notifications.} Moving scoring onto the
+    edge device and adding alert channels such as SMS or a mobile application would
+    improve responsiveness and usability for everyday drivers.
+    \item \textbf{Deployment and cost study.} A longer field trial with several
+    vehicles would assess reliability, maintenance value, and cost-effectiveness for
+    individual owners and small fleets.
+\end{enumerate}
