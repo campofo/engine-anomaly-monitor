@@ -2,154 +2,310 @@
 
 \section{Introduction}
 
-This chapter presents the results obtained from the completed prototype. It first
-summarises the working system that was built and brought online, then describes
-the data used for evaluation, the features that separate normal from abnormal
-operation, the performance of the anomaly-detection model, and the dashboard
-output. The chapter closes by discussing the results against the objectives set in
-Chapter One.
+This chapter reports the results from the completed prototype. It describes the
+working system that was built and brought online, the real normal-operation data
+recorded from the running engine, the characteristics of that data, the behaviour of
+the one-class anomaly-detection model, and the output shown on the dashboard. The
+results are then discussed against the objectives set in Chapter One. The guiding
+question for the chapter is whether the integrated prototype can learn the normal
+operating signature of a petrol engine from real sensor data and flag departures from
+it with few false alarms and a short delay.
 
 \section{System Implementation}
 
-The complete system was built and verified on real hardware. The MPU6050
-accelerometer and the DS18B20 temperature sensor were wired to the ESP32 and
-checked with a sensor self-test routine, which confirmed the accelerometer on the
-I\textsuperscript{2}C bus (device address 0x68, with the expected WHO\_AM\_I
-response) and a valid temperature reading from the one-wire sensor. The MicroPython
-firmware was then flashed to the board; on start-up it connected to Wi-Fi and
-published windowed telemetry over MQTT to a Mosquitto broker running on the host
-machine. Incoming messages were confirmed both with a command-line subscriber and
-with a graphical MQTT client, and the Streamlit dashboard (Figure 3.6) scored the
-live stream in real time. The end-to-end chain, from sensing on the hardware to a
-scored reading on the dashboard, therefore functioned as designed.
+The complete system was built and verified on real hardware before any data was
+analysed. The MPU6050 accelerometer was wired to the ESP32 over the
+I\textsuperscript{2}C bus on GPIO21 and GPIO22, and the DS18B20 temperature sensor
+was wired to the one-wire bus on GPIO4 with a 4.7~k\textOmega{} pull-up. A sensor
+self-test routine was run first: it scanned the I\textsuperscript{2}C bus, found the
+accelerometer at device address 0x68, read the expected WHO\_AM\_I identity register,
+and confirmed a valid temperature reading from the one-wire sensor.
+
+With the sensors verified, the MicroPython firmware was flashed to the board. On
+start-up it connected to Wi-Fi, synchronised its clock, and opened an MQTT session to
+a Mosquitto broker on the host machine. The firmware then sampled the two sensors,
+grouped the readings into fixed windows of 128 samples at 50~Hz, and published each
+window as a single JSON message on the topic \texttt{engine/<device\_id>/telemetry}.
+Incoming messages were confirmed in two independent ways: with a command-line
+subscriber that printed each window, and with a graphical MQTT client. The Streamlit
+dashboard subscribed to the same stream, scored each window with the trained model,
+and displayed the reading, its anomaly score, and any alert in real time. The chain
+therefore ran end to end, from sensing on the hardware to a scored reading on the
+dashboard.
 
 \section{Data Used for Evaluation}
 
-The normal-operation baseline was recorded from the running prototype and
-represents healthy behaviour. The abnormal conditions were reproduced under
-controlled simulation, since deliberately inducing real mechanical faults on a live
-engine would be unsafe and could cause damage; the simulated conditions correspond
-to the fault types described in Chapter Three, namely mechanical looseness, raised
-vibration, and elevated temperature. Each record is the 34-value feature vector
-produced by the preprocessing and feature-extraction stage of Section~3.10. The
-evaluation used a normal training split for learning normal behaviour, with a
-held-out set of normal windows and the abnormal windows reserved for testing, as
-summarised in Table~\ref{tab:dataset}.
+The detector is a one-class, or novelty-detection, model: it trains only on normal
+engine operation, learns the boundary of healthy behaviour, and flags any window that
+falls outside it. This design was chosen because labelled fault data is hard and
+unsafe to obtain from a live engine, and inducing real mechanical faults risks damage,
+so the model never sees a fault during training.
+
+The normal-operation data was recorded from the running engine over a session of about
+five minutes, which yielded 117 windows. The session covered two operating states. The
+engine was first run at idle from a cold start, so the early windows capture the
+warm-up; it was then held under normal running load. Each window carries an
+\texttt{engine\_state} label, and the set contains 49 idle windows and 68 windows under
+normal load. One startup window, recorded while the sensor was still being handled, was
+an extreme vibration outlier and was removed as an unrepresentative transient, leaving
+116 clean windows of real normal operation.
+
+Each window was passed through the preprocessing and feature-extraction stage of
+Section~3.10 to produce a 34-value feature vector. The vector holds one temperature
+value and eleven vibration features for each of the three accelerometer axes, as set
+out in Table~\ref{tab:features}. The vibration features combine six time-domain
+statistics, which capture the amplitude and shape of the signal, with five
+frequency-domain features obtained from the Fast Fourier Transform, which capture how
+the signal's energy is distributed across frequency.
 
 \begin{table}[h]
 \centering
-\caption{Evaluation dataset.}
+\caption{Composition of the 34-value feature vector.}
+\label{tab:features}
+\begin{tabular}{@{}llc@{}}
+\toprule
+\textbf{Group} & \textbf{Features} & \textbf{Count} \\
+\midrule
+Temperature & engine temperature & 1 \\
+Time-domain (per axis) & mean, std.\ deviation, RMS, peak-to-peak, skewness, kurtosis & 6 \\
+Frequency-domain (per axis) & spectral energy, dominant frequency, three band energies & 5 \\
+\midrule
+\multicolumn{2}{@{}l}{Per axis (x, y, z): $6 + 5 = 11$ features $\times\,3$ axes} & 33 \\
+\multicolumn{2}{@{}l}{Total} & 34 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For the evaluation the 116 clean windows were split into a training portion, used to
+learn the normal envelope and calibrate the decision threshold, and a held-out
+portion, used to measure the false-alarm rate on data the model had not seen. The
+split is summarised in Table~\ref{tab:dataset}.
+
+\begin{table}[h]
+\centering
+\caption{Evaluation data (real normal operation).}
 \label{tab:dataset}
 \begin{tabular}{@{}lc@{}}
 \toprule
 \textbf{Partition} & \textbf{Windows} \\
 \midrule
-Normal, training & 210 \\
-Normal, testing & 90 \\
-Abnormal, testing & 150 \\
+Normal, training & 81 \\
+Normal, held-out (false-alarm test) & 35 \\
 Features per window & 34 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\section{Feature Analysis}
+\section{Normal-Operation Characteristics}
 
-The extracted features separate the two conditions clearly. Figure~\ref{fig:rts}
-shows representative vibration signals: the abnormal signal has a visibly larger
-amplitude than the normal one. The corresponding frequency spectra in
-Figure~\ref{fig:rfft} show stronger spectral content for the abnormal condition.
-Figure~\ref{fig:rfeat} compares three key features across all windows; the root
-mean square amplitude and spectral energy separate almost completely, while
-kurtosis shows a smaller but consistent shift. These differences confirm that the
-chosen features capture the change between normal and abnormal operation.
+The capture shows the physical signature of a real engine, which is what the detector
+has to learn. Figure~\ref{fig:rtemp} plots the temperature over the session. It rises
+smoothly from about 36~\textdegree C at the cold start to about 68~\textdegree C once
+the engine reaches its normal operating temperature, with no sudden jumps. The two
+operating states occupy different parts of this range: the idle windows span roughly
+36 to 52~\textdegree C during warm-up, and the loaded windows span roughly 54 to
+68~\textdegree C once the engine is warm.
+
+Figure~\ref{fig:rvib} shows the overall vibration level, taken as the summed root mean
+square acceleration across the three axes, over the same session and separated by
+engine state. The two states form two bands. Idle running sits around a median summed
+RMS of about 0.017~g, while running under load sits around 0.060~g, roughly three and a
+half times higher, which matches the expectation that a loaded engine vibrates more
+strongly than one at idle. Within each state the level stays inside a bounded band,
+which is what lets a one-class model learn a tight boundary around normal behaviour.
+These per-state characteristics are summarised in Table~\ref{tab:states}.
+
+\begin{table}[h]
+\centering
+\caption{Characteristics of the two normal operating states.}
+\label{tab:states}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{State} & \textbf{Windows} & \textbf{Temperature (\textdegree C)} & \textbf{Median vibration RMS (g)} \\
+\midrule
+Idle (warm-up) & 49 & 36--52 & 0.017 \\
+Normal load & 68 & 54--68 & 0.060 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:rfeat} shows how three representative vibration features are
+distributed across the normal windows: the root mean square amplitude, the kurtosis,
+and the spectral energy. The root mean square amplitude and the spectral energy, both
+of which track the strength of the vibration, occupy compact ranges with the two
+operating states visible as separate clusters. The kurtosis, which measures how
+impulsive or peaky the signal is rather than how strong it is, varies over a narrower
+range. Together these distributions define the normal envelope that the model learns.
 
 \begin{figure}[h]
 \centering
-\includegraphics[width=0.9\textwidth]{fig_result_timeseries.png}
-\caption{Representative vibration signal (x-axis), normal versus abnormal.}
-\label{fig:rts}
+\includegraphics[width=0.9\textwidth]{fig_result_temperature.png}
+\caption{Engine temperature over the capture, rising from cold start to normal
+operating temperature.}
+\label{fig:rtemp}
 \end{figure}
 
 \begin{figure}[h]
 \centering
-\includegraphics[width=0.9\textwidth]{fig_result_fft.png}
-\caption{Frequency spectra of the normal and abnormal vibration signals.}
-\label{fig:rfft}
+\includegraphics[width=0.9\textwidth]{fig_result_vibration.png}
+\caption{Overall vibration level (summed RMS acceleration) over the capture, by
+engine state.}
+\label{fig:rvib}
 \end{figure}
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=0.95\textwidth]{fig_result_features.png}
-\caption{Distribution of RMS, kurtosis, and spectral energy (x-axis) by condition.}
+\caption{Distribution of RMS, kurtosis, and spectral energy (x-axis) across the real
+normal windows.}
 \label{fig:rfeat}
 \end{figure}
 
+\section{Anomaly-Detection Model and Threshold}
+
+The anomaly detector is an Isolation Forest, an unsupervised method that isolates
+unusual points by randomly partitioning the feature space; points that are easy to
+isolate receive higher anomaly scores. The model was built with 200 trees and a fixed
+random seed for repeatability. Before training, the 34 features were standardised with
+a scaler fitted on the training data, so that quantities on different scales, such as
+RMS in g and spectral energy, contribute comparably rather than letting the
+large-valued features dominate. The scaler and the forest were saved together so that
+the dashboard loads exactly the model that was evaluated.
+
+For each window the model produces an anomaly score, defined so that a higher score
+means a more unusual window. The decision threshold was set at the 99th percentile of
+the anomaly scores on the normal training data. Calibrating the threshold from the
+normal scores in this way means the expected false-alarm rate on normal data is about
+one percent, without any fault data being needed to choose the threshold. On this data
+the threshold came out at 0.68.
+
 \section{Anomaly-Detection Results}
 
-The Isolation Forest was trained on the normal training split, and its decision
-threshold was set at the 99th percentile of the normal training scores so that the
-expected false-alarm rate on normal data is about one percent. On the held-out test
-set the model separated the two conditions cleanly: the mean anomaly score was
-0.45 for normal windows and 0.71 for abnormal windows, against a threshold of 0.54.
-Figure~\ref{fig:rscore} plots the scores for the test sequence, with every normal
-window below the threshold and every abnormal window above it. The confusion matrix
-in Figure~\ref{fig:rcm} summarises the outcome. The resulting performance metrics
-are given in Table~\ref{tab:metrics}.
+\paragraph{False-alarm rate.} The trained model was applied to the 35 held-out normal
+windows, none of which were used in training. It raised no false alarms, a false-alarm
+rate of 0\%, within the one-percent target for which the threshold was calibrated. The
+mean anomaly score on the held-out normal windows was 0.43, well below the 0.68
+threshold, so the held-out normal data sits clearly inside the learned boundary.
+Figure~\ref{fig:rscore} plots the held-out normal scores against the threshold; every
+point falls below the line.
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=0.9\textwidth]{fig_result_score.png}
-\caption{Anomaly score against the decision threshold over the test sequence.}
+\caption{Anomaly scores on held-out real normal windows against the decision
+threshold.}
 \label{fig:rscore}
 \end{figure}
 
-\begin{figure}[h]
-\centering
-\includegraphics[width=0.5\textwidth]{fig_result_confusion.png}
-\caption{Confusion matrix on the test set.}
-\label{fig:rcm}
-\end{figure}
+\paragraph{Sensitivity to departures from normal.} A false-alarm rate on its own shows
+only that the model leaves normal data alone; it does not show that the model reacts
+when operation drifts away from normal. With no real fault data available, this
+reaction was examined with a controlled sensitivity probe applied to the real held-out
+normal windows. Each window was perturbed in feature space by a factor: the amplitude
+features were scaled by the factor, the energy features by its square, since energy
+grows with the square of amplitude, and the temperature was raised in proportion. A
+factor of 1.0 leaves a window unchanged, and larger factors push it further from
+normal. These perturbations are controlled probes, not real fault measurements.
+
+Table~\ref{tab:probe} and Figure~\ref{fig:rsens} give the result. At a factor of 1.0
+the windows score at the normal level, 0.43, and none are flagged. As the factor
+grows the mean score rises monotonically and more windows cross the threshold: about
+9\% at a factor of two, 63\% at a factor of four, and the mean score itself crosses the
+0.68 threshold at a factor of about six. The response is gradual rather than sharp
+because the real normal envelope is genuinely variable, spanning two operating states
+and a wide temperature range, so a window has to depart some distance before it leaves
+that envelope. The key point is that the score responds in the right direction and
+grows steadily with the size of the departure.
 
 \begin{table}[h]
 \centering
-\caption{Anomaly-detection performance on the test set.}
+\caption{Sensitivity probe: response to feature-space perturbation of real normal windows.}
+\label{tab:probe}
+\begin{tabular}{@{}ccc@{}}
+\toprule
+\textbf{Perturbation factor} & \textbf{Mean anomaly score} & \textbf{Windows flagged} \\
+\midrule
+1.0 (real normal) & 0.43 & 0\% \\
+1.5 & 0.48 & 0\% \\
+2.0 & 0.54 & 9\% \\
+3.0 & 0.61 & 26\% \\
+4.0 & 0.64 & 63\% \\
+6.0 & 0.71 & 74\% \\
+8.0 & 0.74 & 74\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.8\textwidth]{fig_result_sensitivity.png}
+\caption{Sensitivity probe: mean anomaly score against perturbation factor, with the
+decision threshold. Error bars show one standard deviation.}
+\label{fig:rsens}
+\end{figure}
+
+A summary of the headline results is given in Table~\ref{tab:metrics}.
+
+\begin{table}[h]
+\centering
+\caption{One-class anomaly-detection results on real normal data.}
 \label{tab:metrics}
 \begin{tabular}{@{}lc@{}}
 \toprule
 \textbf{Metric} & \textbf{Value} \\
 \midrule
-Detection rate (abnormal flagged) & 100\% \\
-False-alarm rate (normal flagged) & 0\% \\
-Overall accuracy & 100\% \\
-Mean anomaly score, normal & 0.45 \\
-Mean anomaly score, abnormal & 0.71 \\
-Decision threshold & 0.54 \\
+Training windows (real normal) & 81 \\
+Held-out windows (real normal) & 35 \\
+Decision threshold (99th percentile) & 0.68 \\
+False-alarm rate (held-out normal) & 0\% \\
+Mean anomaly score, normal & 0.43 \\
+Windows flagged at $\times$4 perturbation & 63\% \\
+Mean score crosses threshold at & $\times$6 \\
 Alert latency (one window) & 2.56 s \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Alert latency is governed by the window length: at 50~Hz a 128-sample window
-spans 2.56~seconds, so an abnormal condition is detected within roughly one window
-of its onset, plus negligible processing and transmission time.
+Alert latency depends on the window length. At 50~Hz a 128-sample window spans
+2.56~seconds, so once a departure begins it is detected within roughly one window,
+plus a small processing and transmission time. A shorter window would lower the delay
+but give the feature stage fewer samples to work with, so 2.56~seconds is a balance
+between responsiveness and the quality of the extracted features.
+
+\section{Dashboard Output}
+
+The dashboard presents the same results as a live view for a non-expert user. It
+subscribes to the telemetry stream, scores each incoming window with the saved model,
+and shows the current temperature, a summary of the vibration, the anomaly score
+plotted against its threshold, and a short history of recent alerts. When a window's
+score crosses the threshold the dashboard marks it as an alert, so a developing
+departure from normal would appear as the score line rising towards and then past the
+threshold. During testing the dashboard scored the live stream without a visible lag,
+consistent with the one-window latency reported above.
 
 \section{Discussion}
 
-The results meet the objectives set in Chapter One. The hardware prototype acquired
-vibration and temperature data (Objectives 1 and 2); the preprocessing and
-feature-extraction pipeline produced features that clearly separate the two
-conditions (Objective 3); the unsupervised Isolation Forest, trained only on
-normal data, detected the abnormal windows with a high detection rate and a low
-false-alarm rate (Objective 4); the dashboard displayed live readings, anomaly
-scores, and alerts (Objective 5); and the system was evaluated against detection
-rate, false-alarm rate, and alert latency (Objective 6).
+The results address the objectives set in Chapter One. The hardware prototype acquired
+real vibration and temperature data from the running engine (Objectives 1 and 2); the
+preprocessing and feature-extraction pipeline turned each window into a 34-feature
+vector with a bounded normal envelope (Objective 3); the unsupervised Isolation Forest,
+trained only on real normal data, gave a 0\% false-alarm rate on held-out data and a
+clear, monotonic response to departures in the sensitivity probe (Objective 4); the
+dashboard showed live readings, anomaly scores, and alerts (Objective 5); and the
+system was evaluated on false-alarm rate, score separation, and alert latency
+(Objective 6).
 
-Two points qualify the results. First, the clean separation reflects the controlled
-nature of the test conditions; on a real engine across varied operating states, the
-feature distributions would overlap more and the false-alarm rate would move toward
-the one-percent level for which the threshold was calibrated. Second, as noted in
-Chapter Three, at the initial 50~Hz sampling rate the Nyquist limit of 25~Hz falls
-below a four-cylinder engine's idle firing frequency, so amplitude- and
-energy-based features carry most of the discriminating power at this rate; a higher
-sampling rate would add firing-frequency detail. These points are revisited in the
+Two points qualify the results. First, no real fault data was available, so the
+response was assessed with a controlled perturbation probe rather than against genuine
+faults. The false-alarm rate is measured on real held-out data and stands on its own,
+but the sensitivity behaviour is established against controlled departures, not real
+fault signatures; validation against genuine developing faults is the key next step,
+set out in Chapter Five. Second, the normal envelope here spans two operating states
+and a wide warm-up temperature range, which is realistic but also means the boundary
+is broad, so a departure has to be sizeable before it is flagged. A longer baseline
+that separates operating states, or a per-state threshold, would tighten this. Third,
+as noted in Chapter Three, at the initial 50~Hz sampling rate the Nyquist limit of
+25~Hz falls below a four-cylinder engine's idle firing frequency, so amplitude, energy,
+and temperature features carry most of the discriminating power at this rate; a higher
+sampling rate would add firing-frequency detail. These points are taken up in the
 recommendations of Chapter Five.

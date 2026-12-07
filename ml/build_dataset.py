@@ -1,17 +1,21 @@
-"""Assemble a labelled evaluation dataset for Chapters 4-5.
+"""Assemble the normal-operation dataset for the one-class detector (Chapter 4).
 
-Hybrid dataset:
-  * normal   - the real normal-operation baseline captured from the ESP32
-               (backend/out/real_normal.csv); falls back to generated normal
-               windows if no real capture exists yet.
-  * abnormal - fault conditions reproduced under controlled simulation
-               (looseness / raised vibration / elevated temperature), because
-               inducing real faults on a running engine is unsafe.
+The anomaly detector is a one-class / novelty model: it is trained only on
+*normal* engine operation and flags anything that departs from the learned
+normal envelope, so no fault examples are needed.
 
-Writes ml/out/dataset.csv with the feature columns plus `label` (0=normal,
-1=abnormal), `test_condition`, and `source` (real|sim).
+  * normal - the real normal-operation baseline captured from the ESP32
+             (backend/out/real_normal.csv); falls back to generated normal
+             windows (clearly marked source="sim") when no real capture exists.
 
-    python -m ml.build_dataset [--normal N] [--abnormal M]
+No abnormal/fault rows are included: fault behaviour is not available and is
+not fabricated. The detector's responsiveness to departures from normal is
+examined separately by the labelled sensitivity probe in ml.make_results.
+
+Writes ml/out/dataset.csv with the feature columns plus `label` (always 0 =
+normal) and `source` (real|sim).
+
+    python -m ml.build_dataset [--normal N]
 """
 
 import argparse
@@ -31,8 +35,8 @@ def _synth_rows(mode, n, seed0):
     return pd.DataFrame(features_from_payloads(payloads))
 
 
-def build(n_normal, n_abnormal):
-    # --- normal baseline: prefer the real captured data ---
+def build(n_normal):
+    # --- normal baseline: prefer the real captured data, else simulated ---
     if os.path.exists(REAL_NORMAL) and sum(1 for _ in open(REAL_NORMAL)) > 2:
         normal = pd.read_csv(REAL_NORMAL)
         normal_source = "real"
@@ -40,40 +44,54 @@ def build(n_normal, n_abnormal):
     else:
         normal = _synth_rows("normal", n_normal, 0)
         normal_source = "sim"
-        print("Normal baseline: generated (%d rows) - no real capture at %s yet"
+        print("Normal baseline: SIMULATED (%d rows) - no real capture at %s yet"
               % (len(normal), REAL_NORMAL))
 
-    # --- abnormal: controlled simulated fault conditions ---
-    abnormal = _synth_rows("abnormal", n_abnormal, 100_000)
-    print("Abnormal (controlled/simulated): %d rows" % len(abnormal))
+    normal = normal.copy()
 
-    normal = normal.copy(); normal["label"] = 0; normal["source"] = normal_source
-    abnormal = abnormal.copy(); abnormal["label"] = 1; abnormal["source"] = "sim"
+    # Drop startup/handling transients from the real baseline: windows whose
+    # overall vibration level is an extreme outlier (e.g. the sensor being set
+    # down at the start of capture) are not representative of steady operation.
+    if normal_source == "real":
+        rms_cols = [c for c in ("accel_x_rms", "accel_y_rms", "accel_z_rms")
+                    if c in normal.columns]
+        if rms_cols:
+            level = normal[rms_cols].sum(axis=1)
+            # judge each engine state against its own median, so a louder state
+            # (e.g. normal load) is not mistaken for a transient next to idle
+            if "engine_state" in normal.columns:
+                med = level.groupby(normal["engine_state"]).transform("median")
+            else:
+                med = level.median()
+            keep = level <= 5 * med
+            dropped = int((~keep).sum())
+            if dropped:
+                normal = normal[keep].reset_index(drop=True)
+                print("Dropped %d startup/handling-transient window(s); %d clean "
+                      "windows remain" % (dropped, len(normal)))
 
-    # keep only shared feature columns + metadata/label/source
-    feats = feature_names({c: 0.0 for c in normal.columns if c not in EXCLUDE
-                           and c not in ("label", "source")})
-    keep = feats + ["temperature_c"] if "temperature_c" not in feats else feats
-    keep = sorted(set(feats))
-    cols = keep + ["test_condition", "label", "source"]
-    for df in (normal, abnormal):
-        if "test_condition" not in df:
-            df["test_condition"] = "normal"
-    data = pd.concat([normal[cols], abnormal[cols]], ignore_index=True)
+    normal["label"] = 0
+    normal["source"] = normal_source
+
+    # keep the numeric feature columns (incl. temperature_c), drop metadata
+    feats = sorted(c for c in normal.columns
+                   if c not in EXCLUDE and c not in ("label", "source")
+                   and pd.api.types.is_numeric_dtype(normal[c]))
+    cols = feats + ["label", "source"]
+    data = normal[cols]
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     data.to_csv(OUT, index=False)
-    print("Wrote %s: %d rows (%d normal, %d abnormal), %d features"
-          % (OUT, len(data), len(normal), len(abnormal), len(keep)))
+    print("Wrote %s: %d normal rows, %d features (source=%s)"
+          % (OUT, len(data), len(feats), normal_source))
     return data
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--normal", type=int, default=300)
-    ap.add_argument("--abnormal", type=int, default=150)
+    ap.add_argument("--normal", type=int, default=400)
     args = ap.parse_args()
-    build(args.normal, args.abnormal)
+    build(args.normal)
 
 
 if __name__ == "__main__":

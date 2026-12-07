@@ -1,0 +1,54 @@
+# IoT Engine Anomaly Monitoring - one-command stack.
+#
+#   docker compose up --build            # broker + dashboard  (http://localhost:8501)
+#   docker compose run --rm tools -m ml.build_dataset
+#   docker compose run --rm tools -m ml.make_results
+#   docker compose run --rm tools -m backend.subscriber --broker broker --out backend/out/real_normal.csv
+#   docker compose run --rm tools sim/run_sim.py
+#
+# The ESP32 publishes to this PC's IP on port 1883 (the broker is published to the
+# host). Captured data, the trained model, and figures persist on the host via the
+# mounted ./backend/out and ./ml/out folders.
+
+services:
+  broker:
+    image: eclipse-mosquitto:2
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./broker/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    restart: unless-stopped
+
+  dashboard:
+    build: .
+    ports:
+      - "8501:8501"
+    environment:
+      - MODEL_PATH=ml/out/model.joblib
+      - MQTT_BROKER=broker          # default broker host in the dashboard UI
+    volumes:
+      - ./ml/out:/app/ml/out
+      - ./backend/out:/app/backend/out
+    depends_on:
+      - broker
+    # Build a model on first run if none exists, then launch the dashboard.
+    command: >
+      sh -c "test -f ml/out/model.joblib ||
+             (python -m ml.build_dataset && python -m ml.make_results);
+             exec streamlit run dashboard/app.py
+             --server.address=0.0.0.0 --server.port=8501 --server.headless=true"
+    restart: unless-stopped
+
+  # Ad-hoc tasks (pipeline, capture, simulator). Not started by `up`;
+  # invoke with: docker compose run --rm tools <args>
+  tools:
+    build: .
+    profiles: ["tools"]
+    entrypoint: ["python"]
+    environment:
+      - MODEL_PATH=ml/out/model.joblib
+    volumes:
+      - ./ml/out:/app/ml/out
+      - ./backend/out:/app/backend/out
+    depends_on:
+      - broker

@@ -33,5 +33,8 @@ budget.xlsx
 # Word lock/temp files
 ~$*
 
+# Archives (local only)
+*.zip
+
 # Generated ML artifacts (model, dataset, results)
 ml/out/

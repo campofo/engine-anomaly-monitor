@@ -39,7 +39,7 @@ The specific objectives of the project are to:
     \item Implement preprocessing and feature-extraction methods, including noise filtering, time-window segmentation, root mean square (RMS), kurtosis, peak-to-peak amplitude, Fast Fourier Transform (FFT)-based spectral features, and temperature-trend features.
     \item Develop and train an unsupervised anomaly-detection model, such as an Isolation Forest or an autoencoder, using data collected during normal engine operation.
     \item Create a dashboard and alert mechanism for displaying real-time sensor readings, anomaly scores, and warning notifications.
-    \item Evaluate the prototype using metrics such as anomaly-detection accuracy, false-alarm rate, alert latency, and system response under simulated abnormal conditions.
+    \item Evaluate the prototype using the false-alarm rate on normal operation, its response to controlled departures from normal, and the alert latency.
 \end{enumerate}
 
 \section{Significance of the Project}
@@ -56,7 +56,7 @@ This project focuses on petrol internal-combustion car engines. Testing takes pl
 
 \section{Limitations of the Project}
 
-The project carries clear limitations. Because testing is controlled rather than spread across real road conditions, the results may not generalise to every vehicle or driving situation. The low-cost accelerometer also bounds the frequency content that can be resolved. At an initial vibration sampling rate near 50~Hz, high-frequency firing components can exceed the usable range and force the rate higher during testing. Finally, with no large labelled fault dataset available, the model is validated mainly against simulated abnormal conditions rather than a full catalogue of real engine faults.
+The project carries clear limitations. Because testing is controlled rather than spread across real road conditions, the results may not generalise to every vehicle or driving situation. The low-cost accelerometer also bounds the frequency content that can be resolved. At an initial vibration sampling rate near 50~Hz, high-frequency firing components can exceed the usable range and force the rate higher during testing. Finally, with no labelled fault dataset available, the model is trained on real normal operation and validated against controlled departures from normal rather than a full catalogue of real engine faults.
 
 \section{Organisation of the Project}
 

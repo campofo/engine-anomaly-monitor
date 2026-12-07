@@ -52,7 +52,7 @@ with st.sidebar:
                           help="Presenter control: drives the engine into an abnormal condition.")
         step = st.button("Step once")
     else:
-        broker = st.text_input("MQTT broker", "127.0.0.1")
+        broker = st.text_input("MQTT broker", os.environ.get("MQTT_BROKER", "127.0.0.1"))
         auto = True
     if st.button("Clear history"):
         st.session_state.rows = []
